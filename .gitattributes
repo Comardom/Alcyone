@@ -1,0 +1,21 @@
+# 所有文本文件：仓库内统一存 LF，检出时也用 LF
+* text=auto eol=lf
+
+# Windows 批处理脚本保持 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 二进制文件：禁止 Git 做换行转换
+*.jar binary
+*.zip binary
+*.png binary
+*.webp binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.keystore binary
+*.jks binary
+
+# Gradle wrapper 的 Unix 启动脚本固定用 LF（带 shebang，必须如此）
+gradlew text eol=lf
