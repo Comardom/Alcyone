@@ -33,16 +33,16 @@ fun DialBar(
     onTap: (DialSide) -> Unit,
     onDrag: (DialSide, Float, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onDragFinished: () -> Unit = {},
 ) {
     Row(
         horizontalArrangement = Arrangement.Absolute.Left,
         modifier = modifier
             .fillMaxWidth()
-            .height(64.dp) // 整个拨轮区域都可触摸。
-            .background(MaterialTheme.colorScheme.surface),
+            .height(64.dp), // 整个拨轮区域都可触摸。
     ) {
         for (side in DialSide.entries) {
-            DialFace(side, onTap, onDrag, Modifier.weight(1f).fillMaxHeight())
+            DialFace(side, onTap, onDrag, onDragFinished, Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
@@ -52,22 +52,35 @@ private fun DialFace(
     side: DialSide,
     onTap: (DialSide) -> Unit,
     onDrag: (DialSide, Float, Boolean) -> Unit,
+    onDragFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDragFinished by rememberUpdatedState(onDragFinished)
     Box(
         modifier = modifier
             .clickable(role = Role.Button, onClickLabel = side.label) { onTap(side) }
             .pointerInput(side) {
                 var firstDelta = true
-                detectHorizontalDragGestures(
-                    onDragStart = { firstDelta = true },
-                ) { _, dragAmount ->
-                    // 用轮面宽度归一化：划过一整个拨轮对应半档缩放范围。
-                    val delta = -side.direction * dragAmount / size.width.coerceAtLeast(1) * 0.5f
-                    currentOnDrag(side, delta, firstDelta)
-                    firstDelta = false
+                fun finishDrag() {
+                    if (!firstDelta) {
+                        firstDelta = true
+                        currentOnDragFinished()
+                    }
+                }
+                try {
+                    detectHorizontalDragGestures(
+                        onDragEnd = ::finishDrag,
+                        onDragCancel = ::finishDrag,
+                    ) { _, dragAmount ->
+                        // 划过一整个拨轮对应 50 个百分点。
+                        val delta = -side.direction * dragAmount / size.width.coerceAtLeast(1) * 0.5f
+                        currentOnDrag(side, delta, firstDelta)
+                        firstDelta = false
+                    }
+                } finally {
+                    finishDrag()
                 }
             }
             .padding(horizontal = 8.dp),

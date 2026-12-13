@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
@@ -57,17 +56,6 @@ internal enum class BoardWallpaper(
     }
 }
 
-internal fun Modifier.acrylicSurface(tint: Color, dark: Boolean): Modifier = drawWithCache {
-    // 染色与颗粒覆盖整块画板，模糊背景则由 boardBackdrop 在下层统一绘制。
-    val tintBrush = Brush.verticalGradient(
-        listOf(tint.copy(alpha = if (dark) 0.68f else 0.58f), tint.copy(alpha = 0.64f)),
-    )
-    onDrawBehind {
-        drawRect(tintBrush)
-        drawRect(AcrylicGrain)
-    }
-}
-
 private val AcrylicGrain by lazy {
     val size = 128
     val random = Random(0)
@@ -85,42 +73,34 @@ internal fun Modifier.boardBackdrop(
     dark: Boolean,
     wallpaper: BoardWallpaper,
     frosted: Boolean,
-    scale: Float,
-    alignment: Alignment,
+    tint: Color,
 ): Modifier {
+    if (!frosted) return this.drawWithCache { onDrawBehind { drawRect(tint) } }
+
     val image = wallpaper.bitmap()
-    val blurredImage = if (frosted) {
-        wallpaper.bitmap(blurred = true)
-    } else {
-        null
-    }
+    val blurredImage = wallpaper.bitmap(blurred = true)
     val base = if (dark) Color(0xFF11162C) else Color(0xFFEDE1D9)
 
     return drawWithCache {
         val available = IntSize(size.width.roundToInt(), size.height.roundToInt())
-        val board = IntSize((available.width * scale).roundToInt(), (available.height * scale).roundToInt())
-        val position = alignment.align(board, available, layoutDirection)
 
-        // 原图和预模糊图用同一绘制区域居中裁切，拨轮只改变磨砂的可见范围。
+        // 沿用原图的裁切比例，整窗共用同一张模糊壁纸。
         val fit = maxOf(size.width / image.width, size.height / image.height)
         val imageSize = IntSize((image.width * fit).roundToInt(), (image.height * fit).roundToInt())
         val imageOffset = IntOffset(
             (available.width - imageSize.width) / 2,
             (available.height - imageSize.height) / 2,
         )
+        val tintBrush = Brush.verticalGradient(
+            listOf(tint.copy(alpha = if (dark) 0.68f else 0.58f), tint.copy(alpha = 0.64f)),
+        )
 
         onDrawBehind {
             clipRect {
                 drawRect(base)
-                drawImage(image, dstOffset = imageOffset, dstSize = imageSize)
-                if (blurredImage != null) {
-                    clipRect(
-                        position.x.toFloat(), position.y.toFloat(),
-                        (position.x + board.width).toFloat(), (position.y + board.height).toFloat(),
-                    ) {
-                        drawImage(blurredImage, dstOffset = imageOffset, dstSize = imageSize)
-                    }
-                }
+                drawImage(blurredImage, dstOffset = imageOffset, dstSize = imageSize)
+                drawRect(tintBrush)
+                drawRect(AcrylicGrain)
             }
         }
     }
