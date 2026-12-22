@@ -1,0 +1,47 @@
+---
+- name: Check or cancel one pending Alcyone timetable import
+  hosts: flex-host
+  gather_facts: false
+  become: true
+  become_user: normalMe
+  vars:
+    ansible_user: adminAnsible
+  tasks:
+    - name: Match pending timetable imports and guard cancellation by exact ID
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, sqlite3, sys
+            target = sys.argv[1]
+            db = sqlite3.connect("file:/var/lib/alcyone/bridge.sqlite?mode=" + ("rw" if target else "ro"), uri=True)
+            with db:
+                if target:
+                    db.execute("BEGIN IMMEDIATE")
+                rows = []
+                sql = "SELECT id,request_id,payload,created,status,finished FROM imports ORDER BY rowid DESC"
+                for ident, req, body, created, status, finished in db.execute(sql):
+                    data = json.loads(body)
+                    if data.get("tool","import_timetable") != "import_timetable" or not data.get("lessons"):
+                        continue
+                    if status == "pending" or (not target and len(rows) < 5):
+                        rows.append(dict(id=ident, request_id=req, start=data.get("start"), weeks=data.get("weeks"),
+                                         replace=data.get("replace",False), created=created, status=status, finished=finished))
+                if target:
+                    matches = [r for r in rows if r["id"] == target]
+                    if len(matches) != 1:
+                        sys.exit("No matching pending import")
+                    cur = db.execute("UPDATE imports SET status='cancelled',detail='Cancelled before sync',finished=CURRENT_TIMESTAMP "
+                                     "WHERE id=? AND status='pending'", (target,))
+                    if cur.rowcount != 1:
+                        sys.exit("State changed")
+            if target:
+                print(db.execute("SELECT request_id,status FROM imports WHERE id=?", (target,)).fetchone())
+            else:
+                print(json.dumps(rows))
+          - "{{ operation_id | default('') }}"
+      register: queue
+      changed_when: operation_id | default('') | length > 0
+    - ansible.builtin.debug:
+        var: queue.stdout

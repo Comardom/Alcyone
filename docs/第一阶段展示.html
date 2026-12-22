@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alcyone · 第一阶段展示</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#f3f7fc;font-family:system-ui,"Microsoft YaHei",sans-serif}
+main{background:linear-gradient(105deg,#0a1729f5,#152643a8),url("data:image/webp;base64,UklGRtoEAABXRUJQVlA4IM4EAABQKACdASrAAEABPmEulUgkIiIhJFCJAIAMCWlu4W2uGhmDKvzitgMKqfQP6f/aO+13o65/A21H7AcVU9u+t4D/6OsCnn+71+771wKxH5nwZPzgyfnBk/ODJ+cGT84Ml9CRHq0AOGzJePM5Pc+bHR0aBdEKKiOMozsJPfqMohZkCQNNcXrFHwFiVANerdcnNeO6uU3ry6urO1jh+59JnAtLlqWgZlHlUysr8cHGzB7P5D1699L/h/D3WM5B1qjG5y+93PaYu5jNJ/Cs6wpPW1LQm4kReAMIMp5UfNbrY5maTu/o4NdLx2zpH+y3qOUCGrjia7eULF09O+O7pTscAkZ8ud1FVThMtZynL4kn7AVzztz4/fxpT+q086QW6RIQQe9n0TsX1Z2wCRWkFi5WGgo/nBk/ODJ+cGT84Mn5wZPzgyfnBk/ODJ+cGSwAAP7p+f8jsIbsOI9NAAAAAAJ+YW90vxyXKDZ3Q81O9+YlbBmsUaAWwfZo6gJK9NEEkjPnLA+mLEoeRwatn57m31U01cauAtc6494UNJb+Ae3HtavCHIo6cfe/hr0mwYZu9ndZCjnNH9M8Cbt5HX66hdx0GFJQ2ORr5f4zNI7WAj9XMnvRW2+vw9hAeXTnsXShAr3DQQOKUACLPGCt7WURiHVMSNCK/eqDBMdciah5KZwwIbInz9Xto1WNrxTDDQ3rPiQjMpQRtjlBcYaSORiRPbqsZiEM0cuFeQqCL1z26ATnGyWanUrYu2r/t3BdTcNmk17CqRChLdk2IavSEmj/1jzyRA/HQUO0RgziWKBOrJX8hiXX/4lBGVFtxpWqXbMbAAVByAW9gG6INT2JK1YgQA9/zQ/A6l/kqteF9vPzqaNiO1wrd1h7O/iIfRALU2tInEPhYek5aiNj7s+VCIZcQYboYGUGCzZbbg9Dr0gY7/pmPdscqtZNyxpvhIkE0Nq4d8XQZ2Anr53kaNme4iZzMcgpNlZqU2HS3h+Of4NZ2rFPJKKmALJMmQCtFifjFA7Dpa9mng3Ojl4CY3k9zaZb2Nb81JzBsEKKQIO2C6bJHxByyLPdC1FBQgkPQSwn0mJ+gl1v+yhPpzcYl5qIVVYwtLJodzAh3huMSgSLEsbBl7W6Jv1DmmFbWSwUJFBL3k7IIre0q1K9NFgxVB3DnnzFnQ2OCAPGpy8usG7/urrDauWnu/VvT4lkhUukLmSLkicJj9p9wOUHP93h637rJLSg+zg4bdRcEICpk7IlINOkFBoSLsZczV0ddnbgV70qyshu2pWjI5EnVKYcEPKkWZ2wKgSlQARbg+QYYJooeCnL//OHYWkWM+xpP9oD49F4F4BGiu/lR3UKHWUN0H94cRTSuVmt0xH7HjIHCoZ0dpbYylXVe6cYKlU3Hx/Takyo8G9ckK6G0SuR44aV6MRjxiQS+oEaUwBGI0ubbVp9b1SkiHgSExOUciTpkjzm4iUAnoqe3hvbPqg+vbWTiUdEBsHu1pcwyLXNllWS9sbPEZMM8tYT/EeWZYV42M7R4j/+aEDOZ8JbWDMquC8L47rMQ+HSQR5B6BWQxa688Wge5bFl65DYJuwA4s0u8L0QA2Q/2XLdsR1mSgA3GVKSRML5Tn986CeQQ3pooAOAHJ6AAAAAAAAAAAA=") center/cover;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;padding:5vh 7vw}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:1em}
+header,footer{font-size:clamp(14px,1.35vw,30px);color:#c6d5eb}
+header b{letter-spacing:.12em}section{align-self:center;padding:5vh 0}
+h1,h2,p{margin:0}h1{font-size:clamp(60px,10vw,240px);letter-spacing:-.055em;line-height:1.2}
+h2{font-size:clamp(32px,4.6vw,112px);letter-spacing:-.03em;line-height:1.25}
+p{font-size:clamp(18px,2.1vw,52px);line-height:1.65;color:#d7e4f5;margin-top:2vh}
+em{font-style:normal;color:#9edfd9}article{display:grid;grid-template-columns:repeat(3,1fr);margin-top:6vh;gap:1px;background:#cce5ff40;border:1px solid #cce5ff40}
+article div{background:#15263beb;padding:2.2vw;font-size:clamp(18px,2vw,50px)}
+small{display:block;font-size:.74em;color:#cbdaed;margin-top:1em;line-height:1.6}
+button{font:inherit;color:inherit;background:#ffffff0c;border:1px solid #cce5ff45;padding:.4em 1em;cursor:pointer}button:disabled{opacity:.3}button:hover{background:#ffffff22}
+@media(max-aspect-ratio:1/1){article{grid-template-columns:1fr}article div{padding:1em}small{margin-top:.3em}}
+@media print{main{display:block;background:white;color:#13243b}section[hidden],section{display:block;break-after:page;padding:12vh 0}header,footer{display:none}p,small,article div{color:#13243b;background:white}em{color:#13736d}}
+</style>
+<main>
+<header><b>ALCYONE</b><span>Android　/　第一阶段展示</span></header>
+<section><h1>Alcyone</h1><p>把课表、日程和提醒放在<em>同一块无限画板</em>上。</p></section>
+<section hidden><h2>一张课表，为什么要开三块屏幕？</h2><p>选课时，我需要同时对照余量、上课时间、老师和教室。</p>
+<article><div>手机<small>在教务系统查看实时余量</small></div><div>电脑<small>用 Excel 排课、查冲突</small></div><div>平板<small>手写标注，比较备选方案</small></div></article></section>
+<section hidden><h2>让 AI 把课表送进手机</h2><p>“单周在 5104 上实验课，双周换教室。帮我导入下学期课表。”</p>
+<article><div><em>Muse</em><small>读取表格，提取星期、节次、周次和教室</small></div><div><em>MCP 服务</em><small>校验参数，保存请求，等待手机领取</small></div><div><em>Alcyone</em><small>检查课程冲突，按学期保存，回报结果</small></div></article></section>
+<section hidden><h2>同一块画板，两种浏览方式</h2><p>缩小看全局，放大处理眼前的事。</p>
+<article><div>自由模式<small>双指缩放，拖动组件，沿网格对齐</small></div><div>Panorama<small>横滑切换月历与课表，单手拨轮调整视野</small></div><div>课程与日程<small>切换学期，记录课前计划和课后实际行为</small></div></article></section>
+<footer><span id="number" aria-live="polite"></span><nav><button id="prev" aria-label="上一页">←</button><button id="next" aria-label="下一页">→</button></nav></footer>
+</main>
+<script>
+const pages=[...document.querySelectorAll('section')],prev=document.querySelector('#prev'),next=document.querySelector('#next');
+let index=0;
+function show(i){
+ index=Math.max(0,Math.min(pages.length-1,i));
+ pages.forEach((p,j)=>p.hidden=j!==index);
+ prev.disabled=index===0;next.disabled=index===pages.length-1;
+ document.querySelector('#number').textContent=(index+1)+' / '+pages.length;
+}
+prev.onclick=()=>show(index-1);next.onclick=()=>show(index+1);
+document.onkeydown=e=>{
+ if(e.key==='ArrowRight'||e.key==='PageDown')show(index+1);
+ if(e.key==='ArrowLeft'||e.key==='PageUp')show(index-1);
+ if(e.key==='Home')show(0);
+};
+show(0);
+</script>
+</html>

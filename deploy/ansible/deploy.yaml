@@ -1,0 +1,122 @@
+---
+- name: Deploy Alcyone on the existing HTTPS site
+  hosts: flex-host
+  become: true
+  vars:
+    ansible_user: adminAnsible
+    domain: comardom.top
+    site: "/etc/nginx/conf.d/{{ domain }}.conf"
+    app_dir: /var/www/alcyone
+    source_dir: "{{ lookup('env', 'HOME') }}/AndroidStudioProjects/Alcyone/server"
+  tasks:
+    - name: Read existing site
+      ansible.builtin.slurp:
+        src: "{{ site }}"
+      register: nginx_site
+    - name: Require existing TLS virtual host
+      ansible.builtin.assert:
+        that:
+          - "'server_name ' + domain + ';' in (nginx_site.content | b64decode)"
+          - "(nginx_site.content | b64decode | regex_findall('(?m)^ *ssl_certificate_key +[^;]+;') | length) == 1"
+    - name: Prepare application and private data directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: normalMe
+        mode: '0700'
+      loop:
+        - "{{ app_dir }}"
+        - "{{ app_dir }}/src"
+        - /var/lib/alcyone
+    - name: Generate separate tokens once on the server
+      become_user: normalMe
+      ansible.builtin.shell: |
+        set -eu
+        umask 077
+        python3 - <<'PY'
+        import secrets, os
+        with open('bridge.env.tmp','w') as f:
+            for key in ('MUSE_TOKEN','PHONE_TOKEN'):
+                print(key+'='+secrets.token_urlsafe(32),file=f)
+        os.replace('bridge.env.tmp','bridge.env')
+        PY
+      args:
+        chdir: /var/lib/alcyone
+        creates: /var/lib/alcyone/bridge.env
+      no_log: true
+    - name: Copy only the bridge source and lockfile
+      ansible.builtin.copy:
+        src: "{{ source_dir }}/{{ item }}"
+        dest: "{{ app_dir }}/{{ item }}"
+        owner: normalMe
+        mode: '0600'
+        directory_mode: '0700'
+      loop:
+        - src/index.ts
+        - package.json
+        - package-lock.json
+        - tsconfig.json
+        - ecosystem.config.cjs
+    - name: Install isolated Node 24 without replacing system Node
+      become_user: normalMe
+      ansible.builtin.command:
+        cmd: npm install --prefix runtime --no-audit --no-fund node@24.14.0
+        chdir: "{{ app_dir }}"
+        creates: "{{ app_dir }}/runtime/node_modules/node/bin/node"
+    - name: Build and start using existing PM2
+      become_user: normalMe
+      environment:
+        PATH: "{{ app_dir }}/runtime/node_modules/node/bin:/usr/local/bin:/usr/bin:/bin"
+      ansible.builtin.command:
+        cmd: "{{ item }}"
+        chdir: "{{ app_dir }}"
+      loop:
+        - npm ci --no-audit --no-fund --ignore-scripts
+        - npm run build
+        - /usr/local/bin/pm2 startOrRestart ecosystem.config.cjs --only alcyone
+    - name: Wait for authenticated API
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18761/api/v1/next
+        use_proxy: false
+        status_code: 401
+      register: probe
+      until: probe.status | default(0) == 401
+      retries: 10
+      delay: 1
+    - name: Save PM2 process list
+      become_user: normalMe
+      ansible.builtin.command: /usr/local/bin/pm2 save
+    - name: Route only Alcyone requests through existing TLS site
+      block:
+        - name: Insert Alcyone route
+          ansible.builtin.blockinfile:
+            path: "{{ site }}"
+            marker: "# {mark} ANSIBLE ALCYONE"
+            insertafter: '^ *ssl_certificate_key +[^;]+;'
+            block: |
+              location ^~ /alcyone/ {
+                  proxy_pass http://127.0.0.1:18761/;
+                  proxy_http_version 1.1;
+                  proxy_set_header Host $host;
+                  proxy_set_header Authorization $http_authorization;
+                  proxy_buffering off;
+                  proxy_cache off;
+                  proxy_read_timeout 45s;
+              }
+          register: route
+        - name: Check NGINX
+          ansible.builtin.command: nginx -t
+          changed_when: false
+        - name: Reload validated site
+          ansible.builtin.service:
+            name: nginx
+            state: reloaded
+          when: route.changed
+      rescue:
+        - name: Restore previous site
+          ansible.builtin.copy:
+            content: "{{ nginx_site.content | b64decode }}"
+            dest: "{{ site }}"
+          when: route.changed
+        - ansible.builtin.fail:
+            msg: Check NGINX configuration before retrying.

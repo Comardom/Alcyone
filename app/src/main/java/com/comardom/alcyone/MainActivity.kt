@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
                 systemBars.isAppearanceLightNavigationBars = !dark
             }
             AlcyoneTheme(darkTheme = dark, dynamicColor = false) {
-                HomeScreen(dark, wallpapers) {
+                HomeScreen(dark, wallpapers, isDebuggable) {
                     if (isDebuggable) {
                         DebugThemeButton(
                             dark = dark,

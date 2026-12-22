@@ -13,8 +13,8 @@ android {
         applicationId = "com.comardom.alcyone"
         minSdk = 24
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -38,6 +38,8 @@ android {
 }
 
 dependencies {
+    implementation("cn.6tail:lunar:1.7.9")
+    implementation("com.google.code.gson:gson:2.11.0") { isTransitive = false }
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
