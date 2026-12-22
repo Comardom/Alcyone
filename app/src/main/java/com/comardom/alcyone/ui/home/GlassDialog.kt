@@ -28,14 +28,26 @@ internal fun GlassDialog(
     val scheme = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = BiasAlignment(0f, .28f)) {
+        val window = (androidx.compose.ui.platform.LocalView.current.parent as?
+            androidx.compose.ui.window.DialogWindowProvider)?.window
+        DisposableEffect(window) {
+            if (android.os.Build.VERSION.SDK_INT >= 31 && window != null) {
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.attributes = window.attributes.apply { blurBehindRadius = 28 }
+            }
+            onDispose { }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+            scheme.surface.copy(alpha = .61f), scheme.surfaceVariant.copy(alpha = .79f),
+            scheme.surface.copy(alpha = .65f)
+        ))).safeDrawingPadding().imePadding(), contentAlignment = BiasAlignment(0f, .28f)) {
             Box(Modifier.matchParentSize().clickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null,
                 onClickLabel = "关闭弹窗", onClick = onDismissRequest))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RectangleShape,
-                color = scheme.surface.copy(alpha = .96f),
+                color = scheme.surface.copy(alpha = .65f),
                 contentColor = scheme.onSurface,
                 border = androidx.compose.foundation.BorderStroke(0.5.dp, scheme.outline.copy(alpha = .55f)),
             ) {

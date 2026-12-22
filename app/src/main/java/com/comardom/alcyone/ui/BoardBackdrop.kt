@@ -20,7 +20,12 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.imageResource
+import android.content.Context
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.comardom.alcyone.R
@@ -47,17 +52,12 @@ internal enum class BoardWallpaper(
     fun isAvailable(localFiles: Set<String>): Boolean =
         localOriginal == null || (localOriginal in localFiles && localBlurred in localFiles)
 
-    @Composable
-    fun bitmap(blurred: Boolean = false): ImageBitmap {
+    fun bitmap(context: Context, blurred: Boolean): ImageBitmap {
         val file = if (blurred) localBlurred else localOriginal
-        if (file == null) return ImageBitmap.imageResource(if (blurred) blurredImage else image)
-
-        val assets = LocalContext.current.assets
-        return remember(assets, file) {
-            assets.open("$LOCAL_WALLPAPER_DIR/$file").use {
-                BitmapFactory.decodeStream(it).asImageBitmap()
-            }
-        }
+        val bitmap = if (file == null) {
+            BitmapFactory.decodeResource(context.resources, if (blurred) blurredImage else image)
+        } else context.assets.open("$LOCAL_WALLPAPER_DIR/$file").use { BitmapFactory.decodeStream(it) }
+        return requireNotNull(bitmap).apply { prepareToDraw() }.asImageBitmap()
     }
 }
 
@@ -88,11 +88,31 @@ internal fun rememberBoardBackdrop(
     wallpaper: BoardWallpaper,
     frosted: Boolean,
     tint: Color,
+    onReady: () -> Unit,
 ): BoardBackdropStyle {
-    val original = wallpaper.bitmap()
-    val blurred = if (frosted) wallpaper.bitmap(blurred = true) else null
-    return remember(dark, tint, original, blurred) {
-        BoardBackdropStyle(dark, tint, original, blurred)
+    val context = LocalContext.current.applicationContext
+    val fallback = remember(context) {
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(context.getColor(R.color.startup_background))
+        }.asImageBitmap()
+    }
+    // Keep the last complete pair during wallpaper changes.
+    val images by produceState<Pair<ImageBitmap, ImageBitmap?>?>(null, wallpaper, frosted) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                wallpaper.bitmap(context, false) to if (frosted) wallpaper.bitmap(context, true) else null
+            } catch (e: java.io.IOException) {
+                android.util.Log.w("Backdrop", "Wallpaper unavailable", e)
+                fallback to null
+            } catch (e: IllegalArgumentException) {
+                android.util.Log.w("Backdrop", "Wallpaper decode failed", e)
+                fallback to null
+            }
+        }
+    }
+    if (images != null) SideEffect(onReady)
+    return remember(dark, tint, images) {
+        BoardBackdropStyle(dark, tint, images?.first ?: fallback, images?.second)
     }
 }
 

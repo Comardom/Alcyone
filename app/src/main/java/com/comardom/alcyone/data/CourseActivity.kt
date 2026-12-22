@@ -93,7 +93,7 @@ internal class CourseReceiptScheduler(private val context: Context) {
 
     fun schedule() {
         alarms.cancel(alarm())
-        if (!store.enabled || !store.present) return
+        if ((!store.enabled || !store.present) && !AssistantJobs.active(context)) return
         val terms = TimetableStore.readAll(context)
         val now = System.currentTimeMillis()
         val today = GregorianCalendar().dateKey()
@@ -102,7 +102,7 @@ internal class CourseReceiptScheduler(private val context: Context) {
             val last = table.date(table.weeks, 7)
             while (date <= last) {
                 val next = table.sessions(date).firstOrNull {
-                    it.endAt > now && !store.notified(it.key) && store.entry(it.key).actual.isBlank()
+                    it.endAt > now && (AssistantJobs.active(context) || (!store.notified(it.key) && store.entry(it.key).actual.isBlank()))
                 }
                 if (next != null) {
                     val pending = alarm(next.endAt)
@@ -134,12 +134,14 @@ internal class CourseReceiptScheduler(private val context: Context) {
                 store.save(key, value.copy(actual = answer, answeredAt = System.currentTimeMillis()))
             }
             COURSE_END -> {
-                if (!store.enabled || !store.present) return
+                if ((!store.enabled || !store.present) && !AssistantJobs.active(context)) return
                 val due = intent.getLongExtra("at", 0)
                 val now = System.currentTimeMillis()
                 val day = GregorianCalendar().dateKey()
                 if (due > 0 && due <= now) {
-                    for (session in terms.flatMap { it.sessions(day) }.filter { it.endAt in due..now }) {
+                    val ended = terms.flatMap { it.sessions(day) }.filter { it.endAt in due..now }
+                    if (ended.isNotEmpty() && AssistantJobs.active(context)) AssistantJobs.request(context, "课后")
+                    if (store.present && store.enabled) for (session in ended) {
                         if (!store.notified(session.key) && store.entry(session.key).actual.isBlank()) notify(session)
                     }
                 }

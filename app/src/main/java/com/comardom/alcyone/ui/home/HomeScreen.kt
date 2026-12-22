@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.material3.CircularProgressIndicator
+import com.comardom.alcyone.data.TimetableStore
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +67,8 @@ import com.comardom.alcyone.board.DialAxis
 import com.comardom.alcyone.board.FreeBoardSnapshot
 import com.comardom.alcyone.board.GridPosition
 import com.comardom.alcyone.data.FreeBoardPreferences
+import com.comardom.alcyone.data.AssistantJobs
+import com.comardom.alcyone.data.assistantEnabled
 import com.comardom.alcyone.board.center
 import com.comardom.alcyone.board.bottom
 import com.comardom.alcyone.board.resizeCard
@@ -99,20 +104,24 @@ internal fun HomeScreen(
     dark: Boolean,
     wallpapers: List<BoardWallpaper>,
     isDebuggable: Boolean,
+    store: FreeBoardPreferences,
+    board: Deferred<BoardSnapshot>,
+    courses: Deferred<TimetableStore>,
+    onReady: () -> Unit,
     themeButton: @Composable () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
-    val store = remember(context) { FreeBoardPreferences(context) }
-    var restored by remember(store) { mutableStateOf<BoardSnapshot?>(null) }
-    LaunchedEffect(store) { restored = store.load() }
-    val initial = restored
-    if (initial == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+    var restored by remember(board) { mutableStateOf<Pair<BoardSnapshot, TimetableStore>?>(null) }
+    LaunchedEffect(board) {
+        val snapshot = board.await()
+        restored = snapshot to courses.await()
+        withContext(Dispatchers.IO) {
+            val enabled = snapshot.components.assistantEnabled()
+            if (enabled || AssistantJobs.active(context)) AssistantJobs.sync(context, enabled)
         }
-    } else {
-        BoardScreen(dark, wallpapers, isDebuggable, initial, store::save, themeButton)
     }
+    val (initial, timetable) = restored ?: return
+    BoardScreen(dark, wallpapers, isDebuggable, initial, timetable, onReady, store::save, themeButton)
 }
 
 @Composable
@@ -121,6 +130,8 @@ private fun BoardScreen(
     wallpapers: List<BoardWallpaper>,
     isDebuggable: Boolean,
     initial: BoardSnapshot,
+    timetable: TimetableStore,
+    onReady: () -> Unit,
     persist: (BoardSnapshot) -> Unit,
     themeButton: @Composable () -> Unit,
 ) {
@@ -266,7 +277,7 @@ private fun BoardScreen(
     }
     val availableSelection = wallpapers.firstOrNull { it.name == saved.wallpaper }
     val wallpaper = availableSelection ?: if (dark) BoardWallpaper.Dusk else BoardWallpaper.Dawn
-    val backdrop = rememberBoardBackdrop(dark, wallpaper, saved.frosted, MaterialTheme.colorScheme.surfaceVariant)
+    val backdrop = rememberBoardBackdrop(dark, wallpaper, saved.frosted, MaterialTheme.colorScheme.surfaceVariant, onReady)
 
     val context = LocalContext.current
     val repository = remember { ScheduleRepository(context) }
@@ -320,7 +331,6 @@ private fun BoardScreen(
             } finally { busy = false }
         }
     }
-    val timetable = remember { com.comardom.alcyone.data.TimetableStore(context.applicationContext, calendarData.todayKey) }
     val weather = remember { WeatherState(context.applicationContext) }
     val hasTimetable = components.any { it.configuration is ComponentConfiguration.Timetable }
     LaunchedEffect(hasTimetable) {
@@ -334,6 +344,14 @@ private fun BoardScreen(
         buildList {
             for (component in components.filterNot { it.hidden }) {
                 when (val config = component.configuration) {
+                    ComponentConfiguration.Assistant -> {
+                        add(BoardCard(component.id, component.title, tile = {
+                            BoardTile("AI", "日程助手")
+                        }) {
+                            AssistantCard(com.comardom.alcyone.ui.CalendarGlass(dark, appearance = saved.agendaGlass),
+                                calendarData.todayKey)
+                        })
+                    }
                     is ComponentConfiguration.Timetable -> {
                         add(BoardCard(component.id, component.title, tile = {
                             val table = timetable.selected(config.termStart, calendarData.todayKey)
@@ -358,14 +376,8 @@ private fun BoardScreen(
                     is ComponentConfiguration.Agenda -> {
                         val day = config.selectedDay(components, calendarData)
                         val visible = if (config.tasksOnly) records.filter { it.requiresReceipt } else records
-                        add(BoardCard(component.id, component.title, below = config.calendarId, tile = {
-                            val count = visible.count {
-                                it.onDay(day) || (day == calendarData.todayKey &&
-                                    (it.overdue(day) || it.outstandingOnce(day)))
-                            }
-                            BoardTile("$count 项", "${day / 100 % 100}月${day % 100}日")
-                        }) {
-                            val underCalendar = if (mode == BoardMode.Panorama) {
+                        fun attached(): Boolean {
+                            return if (mode == BoardMode.Panorama) {
                                 component.id in hosts
                             } else {
                                 val parent = components.find { it.id == config.calendarId && !it.hidden }
@@ -373,7 +385,19 @@ private fun BoardScreen(
                                 val lower = saved.layout[component.id]
                                 upper != null && lower != null && upper.x == lower.x && upper.bottom == lower.y
                             }
-                            Agenda(dark, config.calendarId == null, underCalendar, mode == BoardMode.Panorama, config.tasksOnly, day, calendarData.todayKey, visible,
+                        }
+                        add(BoardCard(component.id, component.title, below = config.calendarId, tile = {
+                            if (mode == BoardMode.Free && !attached()) {
+                                BoardTile("${visible.size} 项", "全部日程")
+                            } else {
+                                val count = visible.count {
+                                    it.onDay(day) || (day == calendarData.todayKey &&
+                                        (it.overdue(day) || it.outstandingOnce(day)))
+                                }
+                                BoardTile("$count 项", "${day / 100 % 100}月${day % 100}日")
+                            }
+                        }) {
+                            Agenda(dark, config.calendarId == null, attached(), mode == BoardMode.Panorama, config.tasksOnly, day, calendarData.todayKey, visible,
                                 focusRequest = focusRequests[config.calendarId ?: component.id] ?: 0,
                                 appearance = saved.agendaGlass,
                                 weather = weather,
@@ -486,15 +510,15 @@ private fun BoardScreen(
         managerOpen = false
     }
 
-    fun addCard(agenda: ComponentConfiguration.Agenda? = null, courses: Boolean = false) {
+    fun addCard(agenda: ComponentConfiguration.Agenda? = null, courses: Boolean = false, assistant: Boolean = false) {
         val id = "card-${UUID.randomUUID()}"
-        val base = if (courses) "课程表" else if (agenda == null) "月历" else "日程"
+        val base = if (assistant) "AI 助手" else if (courses) "课程表" else if (agenda == null) "月历" else "日程"
         var title = base
         var number = 1
         while (components.any { it.title == title }) title = "$base ${++number}"
-        val component = BoardComponent(id, title, configuration = if (courses) ComponentConfiguration.Timetable() else agenda ?: ComponentConfiguration.Calendar())
+        val component = BoardComponent(id, title, configuration = if (assistant) ComponentConfiguration.Assistant else if (courses) ComponentConfiguration.Timetable() else agenda ?: ComponentConfiguration.Calendar())
         val columns = BOARD_COLUMNS
-        val rows = if (courses) timetable.selected(null).rows else if (agenda != null) {
+        val rows = if (assistant) ASSISTANT_ROWS else if (courses) timetable.selected(null).rows else if (agenda != null) {
             val unit = calendarCellHeight(screenSizePx.width)
             (with(density) { 344.dp.roundToPx() } / unit).coerceAtLeast(1)
         } else calendarData.grid(null).rowCount
@@ -905,6 +929,7 @@ private fun BoardScreen(
         ComponentManager(
             components = components,
             currentMonth = calendarData.currentMonth,
+            onAddAssistant = { addCard(assistant = true) },
             onAddTimetable = { addCard(courses = true) },
             onAddCalendar = { addCard() },
             onAddAgenda = { addCard(ComponentConfiguration.Agenda(it)) },

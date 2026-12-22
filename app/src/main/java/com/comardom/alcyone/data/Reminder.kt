@@ -175,3 +175,23 @@ internal fun agendaEntries(
         }.sortedBy { (item, rule) -> rule?.minute ?: item.start ?: -1 }
     }.filter { (date, rows) -> date == selected || rows.isNotEmpty() }
 }
+
+// One group per date. Keep all reminder rows of a selected record together.
+internal fun detachedAgenda(anchor: Int, today: Int, records: List<Schedule>, confirmationsOnly: Boolean):
+    Map<Int, List<AgendaEntry>> {
+    val candidates = records.mapNotNull { item ->
+        val day = when {
+            anchor == today && (item.overdue(today) || item.outstandingOnce(today)) -> today
+            item.onDay(anchor) -> anchor
+            else -> item.date
+        }
+        val rules = item.rulesFor(day, today, day)
+        val rows = if (rules.isEmpty()) listOf(AgendaEntry(item, null)) else rules.map { AgendaEntry(item, it) }
+        val visible = rows.filter { !confirmationsOnly || (it.reminder?.confirm ?: (item.receipt != Receipt.None)) }
+        if (visible.isEmpty()) null else Triple(day, kotlin.math.abs(daysBetween(anchor, day)), visible)
+    }
+    return candidates.sortedWith(compareBy({ it.second }, { -it.first }, { it.third.first().reminder?.minute ?: it.third.first().item.start ?: -1 }))
+        .take(20).groupBy { it.first }.toSortedMap().mapValues { (_, group) ->
+            group.flatMap { it.third }.sortedBy { it.reminder?.minute ?: it.item.start ?: -1 }
+        }
+}

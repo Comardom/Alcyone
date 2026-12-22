@@ -2,6 +2,15 @@ package com.comardom.alcyone
 
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.ViewTreeObserver
+import androidx.lifecycle.lifecycleScope
+import com.comardom.alcyone.calendar.dateKey
+import com.comardom.alcyone.data.FreeBoardPreferences
+import com.comardom.alcyone.data.TimetableStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import java.util.GregorianCalendar
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -27,7 +36,24 @@ private enum class DebugTheme(val label: String) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val app = applicationContext
+        val store = FreeBoardPreferences(app)
+        val board = lifecycleScope.async(Dispatchers.IO) { store.load() }
+        val timetable = lifecycleScope.async(Dispatchers.IO) {
+            TimetableStore(app, GregorianCalendar().dateKey())
+        }
         enableEdgeToEdge()
+        // Keep the starting window until the board can draw, with a bounded fallback.
+        val root = window.decorView
+        var ready = false
+        val deadline = SystemClock.uptimeMillis() + 1000L
+        root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!ready && SystemClock.uptimeMillis() < deadline) return false
+                root.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
         val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val localFiles = if (isDebuggable) assets.list(LOCAL_WALLPAPER_DIR).orEmpty().toSet() else emptySet()
         val wallpapers = BoardWallpaper.entries.filter { it.isAvailable(localFiles) }
@@ -51,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 systemBars.isAppearanceLightNavigationBars = !dark
             }
             AlcyoneTheme(darkTheme = dark, dynamicColor = false) {
-                HomeScreen(dark, wallpapers, isDebuggable) {
+                HomeScreen(dark, wallpapers, isDebuggable, store, board, timetable, { ready = true }) {
                     if (isDebuggable) {
                         DebugThemeButton(
                             dark = dark,

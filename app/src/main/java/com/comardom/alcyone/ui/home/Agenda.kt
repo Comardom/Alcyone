@@ -79,12 +79,19 @@ internal fun Agenda(
     select: (Int?) -> Unit, edit: (Schedule, DateFlip?) -> Unit, toggle: (Schedule) -> Unit,
 ) {
     val glass = remember(dark, appearance) { CalendarGlass(dark, agenda = true, appearance = appearance) }
-    val rows = remember(selected, today, records, confirmationsOnly) {
-        agendaEntries(selected, today, records, confirmationsOnly)[selected].orEmpty()
+    val timeline = !panorama && !underCalendar
+    val groups = remember(timeline, selected, today, records, confirmationsOnly) {
+        if (timeline) com.comardom.alcyone.data.detachedAgenda(selected, today, records, confirmationsOnly)
+        else mapOf(selected to agendaEntries(selected, today, records, confirmationsOnly)[selected].orEmpty())
     }
-    val state = key(selected, focusRequest) { rememberLazyListState() }
+    // Start at the selected day. Earlier groups remain reachable by scrolling back.
+    val earlierRows = groups.filterKeys { it < selected }.values.sumOf { it.size + 1 }
+    val state = key(timeline, selected, focusRequest, timeline && groups.isEmpty()) {
+        rememberLazyListState(initialFirstVisibleItemIndex = earlierRows)
+    }
     val showWeather = remember(today, selected) { com.comardom.alcyone.data.weatherInRange(today, selected) }
-    val rowCount = rows.size.coerceAtLeast(1) + (if (underCalendar) 0 else 1) + (if (showWeather) 1 else 0)
+    val rowCount = groups.values.sumOf { it.size }.coerceAtLeast(1) +
+        (if (timeline) groups.keys.count { it != selected } else 0) + (if (underCalendar) 0 else 1) + (if (showWeather) 1 else 0)
     var cellPx by remember { mutableIntStateOf(0) }
     LaunchedEffect(state, cellPx) {
         if (cellPx <= 0) return@LaunchedEffect
@@ -99,28 +106,38 @@ internal fun Agenda(
         modifier = Modifier.fillMaxWidth().animateAgendaHeight(glass, panorama)
             .wholeAgendaRows(glass, rowCount) { cellPx = it },
     ) {
-        if (!underCalendar) item("date") {
-            Row(Modifier.scheduleRow(glass), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.CenterStart) {
-                    Text(dateText(selected) + if (selected == today) " · 今天" else "",
-                        style = MaterialTheme.typography.labelLarge, maxLines = 1,
-                        fontWeight = FontWeight.Bold, color = glass.ink)
+        for (day in (groups.keys + selected).sorted()) {
+            val rows = groups[day].orEmpty()
+            if (day == selected) {
+                if (!underCalendar) item("date") {
+                    Row(Modifier.scheduleRow(glass), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.CenterStart) {
+                            Text(dateText(selected) + if (selected == today) " · 今天" else "",
+                                style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                                fontWeight = FontWeight.Bold, color = glass.ink)
+                        }
+                        if (independent) {
+                            DateButton("", selected, compact = true) { select(it) }
+                            TextButton(onClick = { edit(Schedule(date = selected), null) }) { Text("＋") }
+                        }
+                    }
                 }
-                if (independent) {
-                    DateButton("", selected, compact = true) { select(it) }
-                    TextButton(onClick = { edit(Schedule(date = selected), null) }) { Text("＋") }
+                if (showWeather) item("weather") { WeatherRow(glass, weather, selected) }
+                if (groups.values.all { it.isEmpty() }) item("empty") {
+                    Box(Modifier.scheduleRow(glass).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                        Text(if (timeline) "还没有日程" else "这天还没有日程", color = glass.mutedInk, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            } else item("day-$day") {
+                Box(Modifier.scheduleRow(glass).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(dateText(day) + if (day == today) " · 今天" else "", color = glass.ink,
+                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
             }
-        }
-        if (showWeather) item("weather") { WeatherRow(glass, weather, selected) }
-        if (rows.isEmpty()) item("empty") {
-            Box(Modifier.scheduleRow(glass).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                Text("这天还没有日程", color = glass.mutedInk, style = MaterialTheme.typography.bodyMedium)
+            items(rows, key = { (item, rule) -> "$day/${item.id}/${rule?.id.orEmpty()}" }) { (item, rule) ->
+                ScheduleRow(glass, item, rule, day, today, edit, toggle)
             }
-        }
-        items(rows, key = { (item, rule) -> "${item.id}/${rule?.id.orEmpty()}" }) { (item, rule) ->
-            ScheduleRow(glass, item, rule, selected, today, edit, toggle)
         }
     }
 }

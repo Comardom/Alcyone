@@ -29,10 +29,14 @@ internal data class CalendarMonth(val year: Int, val month: Int) {
     }
 }
 
-internal enum class ComponentType { Calendar, Agenda, Timetable }
+internal enum class ComponentType { Calendar, Agenda, Timetable, Assistant }
 
 internal sealed interface ComponentConfiguration {
     val type: ComponentType
+
+    data object Assistant : ComponentConfiguration {
+        override val type = ComponentType.Assistant
+    }
 
     data class Timetable(val hideEmpty: Boolean = false, val week: Int? = null, val termStart: Int? = null) : ComponentConfiguration {
         override val type = ComponentType.Timetable

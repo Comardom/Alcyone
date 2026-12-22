@@ -75,7 +75,8 @@ private val panoramaScaleKey = doublePreferencesKey("panorama_scale")
 private val panoramaScrollKey = stringSetPreferencesKey("panorama_scroll_offsets")
 
 internal class FreeBoardPreferences(context: Context) {
-    private val store = context.applicationContext.zoomDataStore
+    private val app = context.applicationContext
+    private val store = app.zoomDataStore
 
     suspend fun load(): BoardSnapshot = access.withLock {
         try {
@@ -92,6 +93,8 @@ internal class FreeBoardPreferences(context: Context) {
             access.withLock {
                 try {
                     store.edit { encodeBoard(it, snapshot) }
+                    val active = snapshot.components.assistantEnabled()
+                    if (AssistantJobs.active(app) != active) AssistantJobs.sync(app, active)
                 } catch (error: IOException) {
                     Log.w("FreeBoardPreferences", "Could not save board state", error)
                 }
@@ -248,11 +251,13 @@ internal fun encodeComponent(component: BoardComponent): String {
         URLEncoder.encode(component.title, "UTF-8"),
         component.hidden.toString(),
         when (config) {
+            ComponentConfiguration.Assistant -> ""
             is ComponentConfiguration.Timetable -> config.hideEmpty.toString()
             is ComponentConfiguration.Calendar -> config.month?.key?.toString().orEmpty()
             is ComponentConfiguration.Agenda -> config.calendarId.orEmpty()
         },
         when (config) {
+            ComponentConfiguration.Assistant -> ""
             is ComponentConfiguration.Timetable -> "${config.week ?: 0},${config.termStart ?: 0}"
             is ComponentConfiguration.Calendar -> config.selectedDate?.toString().orEmpty()
             is ComponentConfiguration.Agenda -> "${config.date ?: 0},${config.tasksOnly}"
@@ -272,7 +277,8 @@ internal fun decodeComponent(line: String): BoardComponent? {
         id = fields[0],
         title = title.ifBlank { "月历" },
         hidden = fields[3].toBooleanStrictOrNull() ?: false,
-        configuration = if (fields[1] == ComponentType.Timetable.name) ComponentConfiguration.Timetable(
+        configuration = if (fields[1] == ComponentType.Assistant.name) ComponentConfiguration.Assistant
+        else if (fields[1] == ComponentType.Timetable.name) ComponentConfiguration.Timetable(
             fields[4].toBoolean(), fields[5].substringBefore(',').toIntOrNull()?.takeIf { it in 1..52 },
             fields[5].substringAfter(',', "").toIntOrNull()?.takeIf { it > 0 },
         ) else if (fields[1] == ComponentType.Agenda.name) ComponentConfiguration.Agenda(

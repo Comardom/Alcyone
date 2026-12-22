@@ -138,7 +138,7 @@ internal fun SystemAlarmProbe(onClose: () -> Unit) {
         running = null
     }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onClose,
         title = { Text("系统闹钟测试") },
         text = {
@@ -223,7 +223,7 @@ internal fun SystemAlarmProbe(onClose: () -> Unit) {
     retry?.let { action ->
         val index = requireNotNull(action.single)
         val label = batch.label(index)
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { retry = null },
             title = { Text("核对 ${clockText(batch.minute(index))} · $label") },
             text = {
@@ -234,7 +234,7 @@ internal fun SystemAlarmProbe(onClose: () -> Unit) {
             dismissButton = { TextButton({ retry = null }) { Text("取消") } },
         )
     }
-    if (resetting) AlertDialog(
+    if (resetting) GlassDialog(
         onDismissRequest = { resetting = false },
         title = { Text("已清理测试闹钟？") },
         text = { Text("清空记录会丢失本轮标签，系统时钟里的闹钟仍会保留。请先确认没有残留。") },

@@ -31,6 +31,7 @@ internal fun ComponentManager(
     components: List<BoardComponent>,
     currentMonth: CalendarMonth,
     onAddAgenda: (String?) -> Unit,
+    onAddAssistant: () -> Unit,
     onAddTimetable: () -> Unit,
     onAddCalendar: () -> Unit,
     onLocate: (String) -> Unit,
@@ -39,6 +40,17 @@ internal fun ComponentManager(
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var consenting by remember { mutableStateOf(false) }
+    if (consenting) {
+        GlassDialog(
+            onDismissRequest = { consenting = false },
+            title = { Text("启用 AI 助手？") },
+            text = { Text("添加后将首次分析，随后约每小时和下课后自动向设置中的 AI 服务发送今明两天的日程标题、时间、提醒和完成状态，以及课程名称、时间、计划和实际行为。可能产生 API 费用。后台仅生成建议。隐藏或删除最后一个助手即可暂停，重新显示会恢复。") },
+            confirmButton = { TextButton(onAddAssistant) { Text("同意并添加") } },
+            dismissButton = { TextButton({ consenting = false }) { Text("取消") } },
+        )
+        return
+    }
     GlassDialog(
         onDismissRequest = onDismiss,
         title = { Text("组件管理") },
@@ -48,7 +60,10 @@ internal fun ComponentManager(
                     TextButton(onClick = onAddCalendar) { Text("＋ 添加月历") }
                     TextButton({ onAddAgenda(null) }) { Text("＋ 独立日程") }
                 }
-                TextButton(onClick = onAddTimetable) { Text("＋ 添加课程表") }
+                Row {
+                    TextButton(onClick = onAddTimetable) { Text("＋ 添加课程表") }
+                    TextButton({ consenting = true }) { Text("＋ AI 助手") }
+                }
                 if (components.isEmpty()) {
                     Text("暂无组件")
                 } else {
@@ -56,6 +71,7 @@ internal fun ComponentManager(
                         items(components, key = { it.id }) { component ->
                             val config = component.configuration
                             val description = when (config) {
+                                ComponentConfiguration.Assistant -> "共享建议 · 每小时及课后"
                                 is ComponentConfiguration.Timetable -> config.week?.let { "课程表 · 第${it}周" } ?: "课程表 · 跟随本周"
                                 is ComponentConfiguration.Calendar -> (config.month ?: currentMonth).let { "${it.year}年${it.month}月" }
                                 is ComponentConfiguration.Agenda -> components.find { it.id == config.calendarId }
@@ -72,7 +88,7 @@ internal fun ComponentManager(
                                     if (config is ComponentConfiguration.Calendar) {
                                         TextButton({ onAddAgenda(component.id) }) { Text("＋ 配套日程") }
                                     }
-                                    TextButton(onClick = { onConfigure(component.id) }) { Text("配置") }
+                                    if (config != ComponentConfiguration.Assistant) TextButton(onClick = { onConfigure(component.id) }) { Text("配置") }
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     TextButton(onClick = { onVisibility(component.id) }) { Text(if (component.hidden) "显示" else "隐藏") }

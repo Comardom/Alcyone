@@ -196,14 +196,26 @@ internal fun DialButton(
         .padding(horizontal = 4.dp, vertical = (DialStripHeight - DialDiameter) / 2)
         .clip(androidx.compose.foundation.shape.CircleShape)
         .drawWithCache {
-            val ring = if (backdrop.dark) Color(0xFF91A6CC) else Color(0xFF5974A8)
-            val edge = if (backdrop.dark) Color(0xFFB7C6E4) else Color(0xFFD7E0F2)
-            val band = 3.dp.toPx()
-            val radius = size.minDimension / 2f - band
+            val radius = size.minDimension / 2f - 3.dp.toPx()
+            val tint = if (backdrop.dark) Color(0xFFB5CFF4) else Color(0xFF385A88)
+            val soft = tint.copy(alpha = .48f)
+            val clear = tint.copy(alpha = .88f)
+            val ring = Brush.sweepGradient(
+                0f to soft, .125f to clear, .375f to soft,
+                .625f to clear, .875f to soft, 1f to soft,
+            )
+            // A fine recessed seam around the translucent band.
+            val seam = Brush.verticalGradient(
+                listOf(Color(0x440E1D35), Color.Transparent, Color(0x66FFFFFF)),
+                endY = size.height,
+            )
+            val hairline = Stroke(.7.dp.toPx())
+            val band = Stroke(2.dp.toPx())
+            val inset = 1.7.dp.toPx()
             onDrawBehind {
-                drawCircle(edge.copy(alpha = .65f), radius + band / 2f, style = Stroke(1.dp.toPx()))
-                drawCircle(ring, radius, style = Stroke(band))
-                drawCircle(ring.copy(alpha = .10f * pressedTint), radius - band / 2f)
+                drawCircle(tint.copy(alpha = .035f + .12f * pressedTint), radius)
+                drawCircle(seam, radius + inset, style = hairline)
+                drawCircle(ring, radius, alpha = .86f + .14f * pressedTint, style = band)
             }
         }
         .combinedClickable(interactionSource = interaction, indication = null, role = Role.Button,
@@ -225,17 +237,12 @@ internal fun DialButton(
                     drawLine(ink, Offset(size.width, 0f), Offset(0f, size.height), stroke, StrokeCap.Round)
                 }
             } else {
-                Text("$percent%", Modifier.padding(bottom = if (menuOpen == null) 0.dp else 7.dp),
+                Text("$percent%",
                     color = ink, style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium, maxLines = 1,
                     autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
                         minFontSize = 9.sp,
                         maxFontSize = 16.sp))
-                if (menuOpen != null) Canvas(Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = 9.dp).width(20.dp).height(4.dp)) {
-                    for (i in -1..1) drawCircle(ink.copy(alpha = .7f), 1.5.dp.toPx(),
-                        Offset(center.x + i * 6.dp.toPx(), center.y))
-                }
             }
         }
     }
